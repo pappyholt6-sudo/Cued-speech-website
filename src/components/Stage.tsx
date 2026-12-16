@@ -40,6 +40,7 @@ interface StageProps {
   settings: Settings;
   onSettings: (patch: Partial<Settings>) => void;
   onVoice?: (enabled: boolean) => void;
+  voiceNote?: string | null;
   look: AvatarLook;
   onLook: (look: AvatarLook) => void;
   onPlay: () => void;
@@ -275,7 +276,7 @@ export function Stage(props: StageProps) {
         <Toggle
           icon={settings.voice ? Volume2 : VolumeX}
           label="Voice"
-          title="Speak the text aloud, and each word as it is cued"
+          title="Speak with a natural voice, and each word as it is cued"
           on={settings.voice}
           onClick={() => {
             const enabled = !settings.voice;
@@ -284,6 +285,7 @@ export function Stage(props: StageProps) {
           }}
         />
       </div>
+      {props.voiceNote && <p className="px-4 pb-3 text-xs font-medium text-indigo-700">{props.voiceNote}</p>}
 
       <details className="group border-t border-slate-100">
         <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">

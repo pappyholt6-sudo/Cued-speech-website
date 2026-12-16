@@ -1,1 +1,3 @@
-public/espeak-ng-data/
+node_modules
+dist
+public/espeak-ng-data

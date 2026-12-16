@@ -9,7 +9,7 @@ import { useCuePlayer } from "./hooks/useCuePlayer";
 import { useSpeechRecognition } from "./hooks/useSpeechRecognition";
 import { type Cue, type HandshapeId, HANDSHAPE_BY_ID, makeCue, PHONEMES } from "./lib/cuedSpeech";
 import { analyzeText, type CuedWord } from "./lib/g2p";
-import { primeSpeaker, speakAloud, stopSpeaker } from "./lib/speak";
+import { primeSpeaker, setSpeakerStatus, speakAloud, stopSpeaker } from "./lib/speak";
 import { buildTimeline, cueHoldTime, cueIndexAt } from "./lib/timeline";
 
 const PHRASES = [
@@ -24,6 +24,7 @@ const PHRASES = [
 ];
 
 const MAX_CHARS = 600;
+const VOICE_ERROR = "Couldn't load the voice. The first time needs an internet connection so a natural voice can download. After that it stays in this browser.";
 
 const DEFAULT_SETTINGS: Settings = {
   speed: 1,
@@ -61,6 +62,7 @@ export default function App() {
   useEffect(() => saveLocal("cuebuddy.look", look), [look]);
   const [queued, setQueued] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const queueRef = useRef<string[]>([]);
   const loadTextRef = useRef<(t: string) => boolean>(() => false);
   const textRef = useRef(text);
@@ -205,18 +207,24 @@ export default function App() {
     spokenRef.current = { tl, w: wordIdx };
     const word = tl.words[wordIdx];
     if (!word || word.phonemes.length === 0) return;
-    void speakAloud(word.display, settings.speed).catch(() => setNotice("Couldn't play speech in this browser."));
+    void speakAloud(word.display, settings.speed).catch(() => setNotice(VOICE_ERROR));
   }, [settings.voice, settings.speed, playing, tl, wordIdx, speech.listening]);
+
+  useEffect(() => {
+    setSpeakerStatus(setVoiceNote);
+    return () => setSpeakerStatus(null);
+  }, []);
 
   const onVoice = (enabled: boolean) => {
     if (!enabled) {
       stopSpeaker();
+      setVoiceNote(null);
       return;
     }
     primeSpeaker();
     if (playingRef.current) return;
     const value = textRef.current.trim();
-    if (value) void speakAloud(value, settings.speed).catch(() => setNotice("Couldn't play speech in this browser."));
+    if (value) void speakAloud(value, settings.speed).catch(() => setNotice(VOICE_ERROR));
   };
 
   // space bar toggles playback
@@ -283,6 +291,7 @@ export default function App() {
             settings={settings}
             onSettings={onSettings}
             onVoice={onVoice}
+            voiceNote={voiceNote}
             look={look}
             onLook={setLook}
             onPlay={playCurrent}

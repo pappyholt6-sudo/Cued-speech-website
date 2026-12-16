@@ -4,14 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/copy-espeak.mjs && vite",
-    "build": "node scripts/copy-espeak.mjs && vite build",
+    "dev": "vite",
+    "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@spelling-creator/spellophone": "^0.2.1",
+    "@mintplex-labs/piper-tts-web": "^1.0.5",
     "clsx": "2.1.1",
     "lucide-react": "^1.61.0",
+    "onnxruntime-web": "^1.18.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "tailwind-merge": "3.4.0"
@@ -24,7 +25,6 @@
     "@vitejs/plugin-react": "5.1.1",
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3",
-    "vite": "7.3.2",
-    "vite-plugin-singlefile": "2.3.0"
+    "vite": "7.3.2"
   }
 }

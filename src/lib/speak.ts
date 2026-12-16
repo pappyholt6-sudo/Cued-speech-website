@@ -1,41 +1,81 @@
-import { createEspeak, toFloat32, type Espeak } from "@spelling-creator/spellophone/browser";
+import type { TtsSession } from "@mintplex-labs/piper-tts-web";
 
-let engine: Promise<Espeak> | null = null;
+const VOICE_ID = "en_US-lessac-medium";
+
+let sessionPromise: Promise<TtsSession> | null = null;
+let queue: Promise<unknown> = Promise.resolve();
 let audio: AudioContext | null = null;
 let playing: AudioBufferSourceNode | null = null;
 let generation = 0;
+let onStatus: ((message: string | null) => void) | null = null;
 
 function context() {
   if (!audio) audio = new AudioContext();
   return audio;
 }
 
-function loadEngine() {
-  if (!engine) {
-    engine = createEspeak({
-      dataUrl: `${import.meta.env.BASE_URL}espeak-ng-data/`,
-      languages: ["en"],
-    });
-  }
-  return engine;
+function report(message: string | null) {
+  onStatus?.(message);
+}
+
+/** Show download progress while the natural voice is fetched the first time. */
+export function setSpeakerStatus(fn: ((message: string | null) => void) | null) {
+  onStatus = fn;
 }
 
 function systemVoice(): SpeechSynthesisVoice | null {
   if (typeof speechSynthesis === "undefined") return null;
-  const voices = speechSynthesis.getVoices();
-  return voices.find((v) => /^en(-|$)/i.test(v.lang)) ?? null;
+  const robotic = /espeak|festival|pico|compact|robot/i;
+  return (
+    speechSynthesis.getVoices().find((voice) => {
+      if (!/^en(-|$)/i.test(voice.lang)) return false;
+      return !robotic.test(voice.name) && !robotic.test(voice.voiceURI);
+    }) ?? null
+  );
 }
 
-/** Call from the Voice button click so audio is allowed to start. */
-export function primeSpeaker() {
-  const ctx = context();
-  void ctx.resume();
-  void loadEngine();
-  if (typeof speechSynthesis !== "undefined") speechSynthesis.getVoices();
+function loadSession() {
+  if (!sessionPromise) {
+    sessionPromise = (async () => {
+      report("Getting a natural voice ready…");
+      const { TtsSession } = await import("@mintplex-labs/piper-tts-web");
+      const session = await TtsSession.create({
+        voiceId: VOICE_ID,
+        progress: (progress) => {
+          if (!progress.url.endsWith(".onnx")) return;
+          if (progress.total > 0 && progress.loaded >= progress.total) {
+            report("Starting the voice…");
+            return;
+          }
+          if (progress.total > 0) {
+            const pct = Math.min(99, Math.round((progress.loaded / progress.total) * 100));
+            report(`Downloading a natural voice… ${pct}%`);
+            return;
+          }
+          report("Downloading a natural voice…");
+        },
+      });
+      report(null);
+      return session;
+    })().catch((error) => {
+      sessionPromise = null;
+      report(null);
+      throw error;
+    });
+  }
+  return sessionPromise;
 }
 
-export function stopSpeaker() {
-  generation += 1;
+function enqueue<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task, task);
+  queue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+function stopPlayback() {
   try {
     playing?.stop();
   } catch {
@@ -45,13 +85,27 @@ export function stopSpeaker() {
   if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
 }
 
+/** Call from the Voice button click so audio is allowed to start. */
+export function primeSpeaker() {
+  const ctx = context();
+  void ctx.resume();
+  if (typeof speechSynthesis !== "undefined") speechSynthesis.getVoices();
+  if (!systemVoice()) void loadSession().catch(() => {});
+}
+
+export function stopSpeaker() {
+  generation += 1;
+  stopPlayback();
+  report(null);
+}
+
 function speakWithBrowser(text: string, speed: number, mine: number) {
   const voice = systemVoice();
   if (!voice) return false;
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.voice = voice;
   utterance.lang = voice.lang || "en-US";
-  utterance.rate = Math.min(1.8, Math.max(0.7, speed));
+  utterance.rate = Math.min(2, Math.max(0.5, speed));
   window.setTimeout(() => {
     if (mine !== generation) return;
     speechSynthesis.cancel();
@@ -61,24 +115,29 @@ function speakWithBrowser(text: string, speed: number, mine: number) {
   return true;
 }
 
-/** Speak text aloud. Uses a browser voice when one exists, otherwise eSpeak in the page. */
+/** Speak text aloud. Uses a real browser voice when one exists, otherwise a natural voice in the page. */
 export async function speakAloud(text: string, speed = 1) {
   const clean = text.replace(/\s+/g, " ").trim();
   if (!clean) return;
   const mine = ++generation;
+  stopPlayback();
   if (speakWithBrowser(clean, speed, mine)) return;
-  const espeak = await loadEngine();
+  const session = await loadSession();
   if (mine !== generation) return;
-  const rate = Math.round(Math.min(450, Math.max(80, 175 * speed)));
-  const result = espeak.synthesize(clean, { voice: "en-us", rate });
-  if (mine !== generation || result.samples.length === 0) return;
   const ctx = context();
   if (ctx.state === "suspended") await ctx.resume();
+  const wav = await enqueue(async () => {
+    if (mine !== generation) return null;
+    return session.predict(clean);
+  });
+  if (mine !== generation || !wav) return;
+  if (ctx.state === "suspended") await ctx.resume();
   if (mine !== generation) return;
-  const buffer = ctx.createBuffer(1, result.samples.length, result.sampleRate);
-  buffer.copyToChannel(toFloat32(result.samples), 0);
+  const buffer = await ctx.decodeAudioData(await wav.arrayBuffer());
+  if (mine !== generation) return;
   const node = ctx.createBufferSource();
   node.buffer = buffer;
+  node.playbackRate.value = Math.min(2, Math.max(0.5, speed));
   node.connect(ctx.destination);
   playing = node;
   node.onended = () => {
