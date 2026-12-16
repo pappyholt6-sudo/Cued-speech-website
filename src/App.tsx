@@ -9,6 +9,7 @@ import { useCuePlayer } from "./hooks/useCuePlayer";
 import { useSpeechRecognition } from "./hooks/useSpeechRecognition";
 import { type Cue, type HandshapeId, HANDSHAPE_BY_ID, makeCue, PHONEMES } from "./lib/cuedSpeech";
 import { analyzeText, type CuedWord } from "./lib/g2p";
+import { primeSpeaker, speakAloud, stopSpeaker } from "./lib/speak";
 import { buildTimeline, cueHoldTime, cueIndexAt } from "./lib/timeline";
 
 const PHRASES = [
@@ -191,22 +192,32 @@ export default function App() {
   const demoHandshape = (id: HandshapeId) => demo([makeCue(HANDSHAPE_BY_ID[id].consonants[0], null)], `Handshape ${id}`);
   const demoVowel = (v: string) => demo([makeCue(null, v)], `/${PHONEMES[v].label}/ as in “${PHONEMES[v].example}”`);
 
-  // speak each word as it starts (optional)
+  // speak each word as it starts while Voice is on
   const spokenRef = useRef<{ tl: unknown; w: number }>({ tl: null, w: -1 });
   useEffect(() => {
-    if (!settings.voice || !playing || !tl || wordIdx < 0 || speech.listening) return;
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (!settings.voice || speech.listening) {
+      if (!settings.voice) stopSpeaker();
+      return;
+    }
+    if (!playing || !tl || wordIdx < 0) return;
     const s = spokenRef.current;
     if (s.tl === tl && s.w === wordIdx) return;
     spokenRef.current = { tl, w: wordIdx };
     const word = tl.words[wordIdx];
     if (!word || word.phonemes.length === 0) return;
-    const u = new SpeechSynthesisUtterance(word.display);
-    u.lang = "en-US";
-    u.rate = Math.min(1.8, Math.max(0.7, settings.speed * 1.05));
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
+    void speakAloud(word.display, settings.speed).catch(() => setNotice("Couldn't play speech in this browser."));
   }, [settings.voice, settings.speed, playing, tl, wordIdx, speech.listening]);
+
+  const onVoice = (enabled: boolean) => {
+    if (!enabled) {
+      stopSpeaker();
+      return;
+    }
+    primeSpeaker();
+    if (playingRef.current) return;
+    const value = textRef.current.trim();
+    if (value) void speakAloud(value, settings.speed).catch(() => setNotice("Couldn't play speech in this browser."));
+  };
 
   // space bar toggles playback
   useEffect(() => {
@@ -271,6 +282,7 @@ export default function App() {
             currentCue={currentCue}
             settings={settings}
             onSettings={onSettings}
+            onVoice={onVoice}
             look={look}
             onLook={setLook}
             onPlay={playCurrent}

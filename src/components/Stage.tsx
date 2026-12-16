@@ -39,6 +39,7 @@ interface StageProps {
   currentCue: number;
   settings: Settings;
   onSettings: (patch: Partial<Settings>) => void;
+  onVoice?: (enabled: boolean) => void;
   look: AvatarLook;
   onLook: (look: AvatarLook) => void;
   onPlay: () => void;
@@ -274,9 +275,13 @@ export function Stage(props: StageProps) {
         <Toggle
           icon={settings.voice ? Volume2 : VolumeX}
           label="Voice"
-          title="Speak each word aloud as it is cued"
+          title="Speak the text aloud, and each word as it is cued"
           on={settings.voice}
-          onClick={() => onSettings({ voice: !settings.voice })}
+          onClick={() => {
+            const enabled = !settings.voice;
+            onSettings({ voice: enabled });
+            props.onVoice?.(enabled);
+          }}
         />
       </div>
 

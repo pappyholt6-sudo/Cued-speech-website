@@ -13,7 +13,8 @@ const ERROR_TEXT: Record<string, string> = {
   "not-allowed": "Microphone access was blocked. Allow the mic in your browser's site settings and try again.",
   "service-not-allowed": "Speech recognition isn't allowed here. Try Chrome, Edge or Safari, or open the page in its own tab.",
   "audio-capture": "No microphone was found. Check that one is connected.",
-  network: "Speech recognition needs an internet connection.",
+  network:
+    "This browser couldn't use its speech service. Opening the page on GitHub is fine. Brave and Chromium often refuse that service even when you are online. Google Chrome can take dictation, and you can still type.",
   "language-not-supported": "This language isn't supported for speech recognition.",
 };
 
