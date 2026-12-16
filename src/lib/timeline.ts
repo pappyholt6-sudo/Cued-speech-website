@@ -50,7 +50,7 @@ export function poseFor(hs: HandshapeId, placement: PlacementId): HandPose {
   const t = PLACEMENT_TARGETS[placement];
   const h = HANDSHAPE_BY_ID[hs];
   const fingers = [...h.fingers] as Fingers;
-  return { x: t.x, y: t.y, rot: t.rot, scale: 1, fingers, spread: h.spread, anchor: contactPoint(fingers, h.spread) };
+  return { x: t.x, y: t.y, rot: t.rot, scale: 1, fingers, spread: h.spread, anchor: contactPoint(fingers, h.spread, placement) };
 }
 
 function endPoseFor(cue: Cue, start: HandPose): HandPose {

@@ -82,13 +82,16 @@ export function fingerTip(i: number, ext: number, spread: number) {
 }
 
 /**
- * The finger that touches the placement: the middle finger when extended with the
- * fingers together (handshape 2), but the pointer finger when they are spread apart
- * (handshape 8, /y ng ch/) or when the middle finger is folded.
+ * The fingertip that touches the placement. Together fingers use the middle finger
+ * when it is extended. Handshape 8 spreads the index and middle: at the mouth the
+ * middle finger touches so the index points away from the face. At the chin and
+ * throat the index finger touches.
  */
-export function contactPoint(fingers: Fingers, spread: number) {
+export function contactPoint(fingers: Fingers, spread: number, placement?: PlacementId) {
   const ti = fingerTip(0, fingers[1], spread);
   const tm = fingerTip(1, fingers[2], spread);
+  const spreadV = spread > 0.5 && fingers[1] > 0.5 && fingers[2] > 0.5;
+  if (spreadV && placement === "mouth") return tm;
   const w = smoothstep(0.3, 0.8, fingers[2]) * (1 - smoothstep(0.35, 0.85, spread));
   return { x: lerp(ti.x, tm.x, w), y: lerp(ti.y, tm.y, w) };
 }
