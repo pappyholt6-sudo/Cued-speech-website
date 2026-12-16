@@ -166,7 +166,7 @@ export function Stage(props: StageProps) {
         />
         {current && hs && (
           <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2 rounded-2xl bg-white/90 py-1.5 pl-1.5 pr-3 shadow-md ring-1 ring-slate-200 backdrop-blur sm:left-4 sm:top-4">
-            <MiniHand fingers={hs.fingers} spread={hs.spread} tone={SKIN_TONES[look.skin]} className="h-11 w-9" />
+            <MiniHand fingers={hs.fingers} spread={hs.spread} tone={SKIN_TONES[look.skin]} className="h-9 w-12" />
             <div>
               <div className="font-mono text-xl font-extrabold leading-none text-indigo-700">{current.cue.notation}</div>
               <div className="mt-0.5 text-xs font-medium text-slate-600">{current.cue.sound || "—"}</div>

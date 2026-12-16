@@ -51,7 +51,7 @@ export function CueChart({ tone, activeHandshape, activeVowel, onHandshape, onVo
               }`}
             >
               <span className="self-start grid size-6 place-items-center rounded-full bg-indigo-600 text-xs font-bold text-white">{h.id}</span>
-              <MiniHand fingers={h.fingers} spread={h.spread} tone={tone} className="-mt-3 mb-1 h-20 w-16 transition group-hover:scale-105" />
+              <MiniHand fingers={h.fingers} spread={h.spread} tone={tone} className="my-1 h-16 w-28 transition group-hover:scale-105" />
               <div className="flex flex-wrap justify-center gap-1">
                 {h.consonants.map((c) => (
                   <span

@@ -96,7 +96,7 @@ export function Breakdown({ timeline, currentCue, tone, onSeekCue }: Props) {
                               : "border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-white"
                           }`}
                         >
-                          <MiniHand fingers={hs.fingers} spread={hs.spread} tone={tone} className="h-7 w-6" />
+                          <MiniHand fingers={hs.fingers} spread={hs.spread} tone={tone} className="h-6 w-9 shrink-0" />
                           <span className="leading-tight">
                             <span className="block font-mono text-xs font-bold">{tc.cue.notation}</span>
                             <span className={`block text-[10px] ${active ? "text-indigo-100" : "text-slate-500"}`}>{tc.cue.sound}</span>
