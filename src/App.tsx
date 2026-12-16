@@ -62,6 +62,9 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const queueRef = useRef<string[]>([]);
   const loadTextRef = useRef<(t: string) => boolean>(() => false);
+  const textRef = useRef(text);
+  const cuedSourceRef = useRef<string | null>(null);
+  textRef.current = text;
 
   const onSettings = useCallback((patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch })), []);
 
@@ -83,11 +86,24 @@ export default function App() {
         return false;
       }
       setNotice(null);
+      cuedSourceRef.current = value;
       load(buildTimeline(words));
       return true;
     },
     [load]
   );
+
+  // Play the text in the box. Replay only when that text is already loaded.
+  const playCurrent = useCallback(() => {
+    const value = textRef.current;
+    if (cuedSourceRef.current?.trim() !== value.trim()) {
+      queueRef.current = [];
+      setQueued(0);
+      cueText(value);
+      return;
+    }
+    play();
+  }, [cueText, play]);
 
   useEffect(() => {
     loadTextRef.current = cueText;
@@ -199,11 +215,11 @@ export default function App() {
       if (e.code !== "Space" || !el || /^(INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY)$/.test(el.tagName) || el.isContentEditable) return;
       e.preventDefault();
       if (playingRef.current) pause();
-      else play();
+      else playCurrent();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [play, pause]);
+  }, [playCurrent, pause]);
 
   // show a floating mini avatar when the main stage scrolls out of view
   const avatarRef = useRef<HTMLDivElement>(null);
@@ -257,7 +273,7 @@ export default function App() {
             onSettings={onSettings}
             look={look}
             onLook={setLook}
-            onPlay={play}
+            onPlay={playCurrent}
             onPause={pause}
             onSeek={(t) => {
               pause();
