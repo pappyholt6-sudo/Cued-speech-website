@@ -105,7 +105,8 @@ export const VOWEL_CUES: Record<string, VowelCue> = {
   IH: { placement: "throat", movement: "none" },
   UH: { placement: "throat", movement: "none" },
   OW: { placement: "side", movement: "forward" },
-  AA: { placement: "side", movement: "forward" },
+  // Plain ah (father, bought) sits at the chin. Ah before r (car) is handled in cueForVowel.
+  AA: { placement: "chin", movement: "none" },
   AH: { placement: "side", movement: "down" },
   AY: { placement: "side", movement: "toThroat" },
   AW: { placement: "side", movement: "toThroat" },
@@ -124,7 +125,7 @@ export interface PlacementInfo {
 
 export const PLACEMENTS: PlacementInfo[] = [
   { id: "mouth", name: "Mouth", letter: "m", where: "Corner of the mouth", vowels: ["IY", "ER"], keywords: "fir tree" },
-  { id: "chin", name: "Chin", letter: "c", where: "Tip of the chin", vowels: ["AO", "EH", "UW"], keywords: "too tall Ted" },
+  { id: "chin", name: "Chin", letter: "c", where: "Tip of the chin", vowels: ["AA", "AO", "EH", "UW"], keywords: "ah, too, tall, Ted" },
   { id: "throat", name: "Throat", letter: "t", where: "Base of the throat", vowels: ["AE", "IH", "UH"], keywords: "look at it" },
   { id: "side", name: "Side", letter: "s", where: "~4 in. beside the chin", vowels: [], keywords: "consonant alone" },
 ];
@@ -135,12 +136,23 @@ export interface MovementInfo {
   notation: string;
   vowels: string[];
   keywords: string;
+  /** Extra case that shares this movement, such as ah before r. */
+  aside?: string;
   placement: PlacementId;
   movement: Movement;
 }
 
 export const MOVEMENTS: MovementInfo[] = [
-  { id: "sf", name: "Side-forward", notation: "sf", vowels: ["OW", "AA"], keywords: "boat dock", placement: "side", movement: "forward" },
+  {
+    id: "sf",
+    name: "Side-forward",
+    notation: "sf",
+    vowels: ["OW"],
+    keywords: "boat",
+    aside: "Ah before r, as in car, uses this flick.",
+    placement: "side",
+    movement: "forward",
+  },
   { id: "sd", name: "Side-down", notation: "sd", vowels: ["AH"], keywords: "sun", placement: "side", movement: "down" },
   { id: "st", name: "Side → throat", notation: "s-5t", vowels: ["AY", "AW"], keywords: "lighthouse", placement: "side", movement: "toThroat" },
   { id: "ct", name: "Chin → throat", notation: "c-5t", vowels: ["EY", "OY"], keywords: "moist snails", placement: "chin", movement: "toThroat" },
@@ -167,9 +179,17 @@ export function notationFor(hs: HandshapeId, placement: PlacementId, movement: M
   return `${hs}${PLACEMENT_LETTER[placement]}`;
 }
 
-export function makeCue(consonant: string | null, vowel: string | null): Cue {
+/** Ah before an r (car, start) keeps the side-forward flick. Every other ah is at the chin. */
+function cueForVowel(vowel: string, following?: string | null): VowelCue | null {
+  const base = VOWEL_CUES[vowel];
+  if (!base) return null;
+  if (vowel === "AA" && following === "R") return { placement: "side", movement: "forward" };
+  return base;
+}
+
+export function makeCue(consonant: string | null, vowel: string | null, following?: string | null): Cue {
   const handshape: HandshapeId = consonant ? CONSONANT_TO_HANDSHAPE[consonant] ?? 5 : 5;
-  const vc = vowel ? VOWEL_CUES[vowel] : null;
+  const vc = vowel ? cueForVowel(vowel, following) : null;
   const placement: PlacementId = vc ? vc.placement : "side";
   const movement: Movement = vc ? vc.movement : "none";
   const sound = [consonant ? PHONEMES[consonant]?.label : null, vowel ? PHONEMES[vowel]?.label : null]
@@ -185,13 +205,13 @@ export function buildCues(phonemes: string[]): Cue[] {
   while (i < phonemes.length) {
     const p = phonemes[i];
     if (isVowel(p)) {
-      cues.push(makeCue(null, p)); // vowel alone → handshape 5
+      cues.push(makeCue(null, p, phonemes[i + 1])); // vowel alone → handshape 5
       i += 1;
       continue;
     }
     const next = phonemes[i + 1];
     if (next && isVowel(next)) {
-      cues.push(makeCue(p, next));
+      cues.push(makeCue(p, next, phonemes[i + 2]));
       i += 2;
     } else {
       cues.push(makeCue(p, null)); // consonant alone → side

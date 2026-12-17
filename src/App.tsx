@@ -450,6 +450,7 @@ export default function App() {
           tone={tone}
           activeHandshape={activeTc ? activeTc.cue.handshape : null}
           activeVowel={activeTc ? activeTc.cue.vowel : null}
+          activeMovement={activeTc ? activeTc.cue.movement : null}
           onHandshape={demoHandshape}
           onVowel={demoVowel}
         />

@@ -1,11 +1,12 @@
 import { BookOpen } from "lucide-react";
-import { type HandshapeId, HANDSHAPES, MOVEMENTS, PHONEMES, PLACEMENTS } from "../lib/cuedSpeech";
+import { type HandshapeId, HANDSHAPES, type Movement, MOVEMENTS, PHONEMES, PLACEMENTS } from "../lib/cuedSpeech";
 import { MiniFace, MiniHand, type SkinTone } from "./Hand";
 
 interface Props {
   tone: SkinTone;
   activeHandshape: HandshapeId | null;
   activeVowel: string | null;
+  activeMovement: Movement | null;
   onHandshape: (id: HandshapeId) => void;
   onVowel: (v: string) => void;
 }
@@ -27,7 +28,9 @@ function VowelChip({ v, active, onClick }: { v: string; active: boolean; onClick
   );
 }
 
-export function CueChart({ tone, activeHandshape, activeVowel, onHandshape, onVowel }: Props) {
+export function CueChart({ tone, activeHandshape, activeVowel, activeMovement, onHandshape, onVowel }: Props) {
+  const vowelOn = (v: string) => activeVowel === v && !(v === "AA" && activeMovement === "forward");
+  const arOn = activeVowel === "AA" && activeMovement === "forward";
   return (
     <section id="chart" className="rounded-3xl bg-white/90 p-5 shadow-sm ring-1 ring-slate-200 sm:p-6">
       <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
@@ -83,7 +86,7 @@ export function CueChart({ tone, activeHandshape, activeVowel, onHandshape, onVo
               <div className="text-xs text-slate-500">{p.where}</div>
               <div className="mt-1.5 flex flex-wrap gap-1">
                 {p.vowels.length ? (
-                  p.vowels.map((v) => <VowelChip key={v} v={v} active={activeVowel === v} onClick={() => onVowel(v)} />)
+                  p.vowels.map((v) => <VowelChip key={v} v={v} active={vowelOn(v)} onClick={() => onVowel(v)} />)
                 ) : (
                   <span className="rounded-lg bg-slate-50 px-2 py-1 text-xs text-slate-600">consonant with no vowel after it</span>
                 )}
@@ -113,16 +116,28 @@ export function CueChart({ tone, activeHandshape, activeVowel, onHandshape, onVo
               </div>
               <div className="mt-1.5 flex flex-wrap gap-1">
                 {m.vowels.map((v) => (
-                  <VowelChip key={v} v={v} active={activeVowel === v} onClick={() => onVowel(v)} />
+                  <VowelChip key={v} v={v} active={vowelOn(v)} onClick={() => onVowel(v)} />
                 ))}
+                {m.aside && (
+                  <span
+                    className={`inline-flex items-baseline gap-1 rounded-lg px-2 py-1 text-sm ${
+                      arOn ? "bg-violet-600 text-white shadow-sm" : "bg-violet-50 text-violet-900"
+                    }`}
+                  >
+                    <span className="font-semibold">/ah/</span>
+                    <span className={`text-xs ${arOn ? "text-violet-100" : "text-violet-500"}`}>car</span>
+                  </span>
+                )}
               </div>
+              {m.aside && <p className="mt-1 text-[11px] leading-tight text-slate-500">{m.aside}</p>}
             </div>
           </div>
         ))}
       </div>
       <p className="mt-4 text-xs text-slate-500">
-        A vowel with no consonant before it is cued with handshape 5. A consonant with no vowel after it is cued at the side. Words that look
-        the same on the lips get different cues, so cues plus lipreading show every sound.
+        A vowel with no consonant before it is cued with handshape 5. A consonant with no vowel after it is cued at the side. Ah, as in father
+        or bought, is at the chin. Ah before r, as in car, flicks forward from the side. Words that look the same on the lips get different
+        cues, so cues plus lipreading show every sound.
       </p>
     </section>
   );
