@@ -1,4 +1,5 @@
 import type { TtsSession } from "@mintplex-labs/piper-tts-web";
+import type { SpokenSyllable } from "./syllable";
 
 const VOICE_ID = "en_US-lessac-medium";
 
@@ -8,6 +9,11 @@ let audio: AudioContext | null = null;
 let playing: AudioBufferSourceNode | null = null;
 let generation = 0;
 let onStatus: ((message: string | null) => void) | null = null;
+let armed: SpokenSyllable[] = [];
+let armedBuffers: (AudioBuffer | null)[] = [];
+let armToken = 0;
+let playIndex = -1;
+let playSpeed = 1;
 
 function context() {
   if (!audio) audio = new AudioContext();
@@ -95,8 +101,103 @@ export function primeSpeaker() {
 
 export function stopSpeaker() {
   generation += 1;
+  armToken += 1;
+  playIndex = -1;
   stopPlayback();
   report(null);
+}
+
+/** Forget a cue that was waiting to start, without cutting off sound already playing. */
+export function releaseCue() {
+  playIndex = -1;
+}
+
+function rate(speed: number) {
+  return Math.min(2, Math.max(0.5, speed));
+}
+
+function startBuffer(buffer: AudioBuffer, speed: number) {
+  const mine = generation;
+  const ctx = context();
+  void ctx.resume().then(() => {
+    if (mine !== generation) return;
+    const node = ctx.createBufferSource();
+    node.buffer = buffer;
+    node.playbackRate.value = rate(speed);
+    node.connect(ctx.destination);
+    playing = node;
+    node.onended = () => {
+      if (playing === node) playing = null;
+    };
+    node.start();
+    report(null);
+  });
+}
+
+async function storeSyllable(session: TtsSession, index: number, token: number) {
+  if (token !== armToken || armedBuffers[index]) return;
+  const text = armed[index]?.piper;
+  if (!text) {
+    armedBuffers[index] = null;
+    return;
+  }
+  const wav = await enqueue(async () => {
+    if (token !== armToken) return null;
+    return session.predict(text);
+  });
+  if (token !== armToken || !wav) return;
+  const ctx = context();
+  const buffer = await ctx.decodeAudioData(await wav.arrayBuffer());
+  if (token !== armToken) return;
+  armedBuffers[index] = buffer;
+  if (playIndex === index) startBuffer(buffer, playSpeed);
+}
+
+/** Synthesize each cue's syllable ahead of the hand, in order. */
+export function armSyllables(items: SpokenSyllable[]): Promise<void> {
+  const token = ++armToken;
+  armed = items;
+  armedBuffers = items.map(() => null);
+  playIndex = -1;
+  if (!items.length || systemVoice()) return Promise.resolve();
+  return (async () => {
+    try {
+      const session = await loadSession();
+      for (let i = 0; i < items.length; i++) {
+        if (token !== armToken) return;
+        if (playIndex >= 0 && playIndex !== i && !armedBuffers[playIndex] && armed[playIndex]?.piper) {
+          await storeSyllable(session, playIndex, token);
+        }
+        if (token !== armToken) return;
+        if (!armedBuffers[i]) await storeSyllable(session, i, token);
+      }
+    } catch (error) {
+      if (token !== armToken) return;
+      throw error;
+    }
+  })();
+}
+
+/** Say the syllable for one cue. A syllable that is still rendering starts when it is ready. */
+export function speakSyllable(index: number, speed: number) {
+  playSpeed = speed;
+  const mine = ++generation;
+  stopPlayback();
+  playIndex = index;
+  const item = armed[index];
+  if (!item) return;
+  if (speakWithBrowser(item.plain, speed, mine)) {
+    playIndex = -1;
+    return;
+  }
+  const buffer = armedBuffers[index];
+  if (buffer) startBuffer(buffer, speed);
+}
+
+/** Say a whole line of syllables in one breath. */
+export function speakSyllableLine(items: SpokenSyllable[], speed = 1) {
+  const text = items.map((item) => (systemVoice() ? item.plain : item.piper)).filter(Boolean).join(". ");
+  return speakAloud(text, speed);
 }
 
 function speakWithBrowser(text: string, speed: number, mine: number) {
@@ -105,7 +206,7 @@ function speakWithBrowser(text: string, speed: number, mine: number) {
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.voice = voice;
   utterance.lang = voice.lang || "en-US";
-  utterance.rate = Math.min(2, Math.max(0.5, speed));
+  utterance.rate = rate(speed);
   window.setTimeout(() => {
     if (mine !== generation) return;
     speechSynthesis.cancel();
@@ -121,13 +222,14 @@ export async function speakAloud(text: string, speed = 1) {
   if (!clean) return;
   const mine = ++generation;
   stopPlayback();
+  playIndex = -1;
   if (speakWithBrowser(clean, speed, mine)) return;
-  const session = await loadSession();
-  if (mine !== generation) return;
   const ctx = context();
-  if (ctx.state === "suspended") await ctx.resume();
   const wav = await enqueue(async () => {
     if (mine !== generation) return null;
+    const session = await loadSession();
+    if (mine !== generation) return null;
+    if (ctx.state === "suspended") await ctx.resume();
     return session.predict(clean);
   });
   if (mine !== generation || !wav) return;
@@ -137,7 +239,7 @@ export async function speakAloud(text: string, speed = 1) {
   if (mine !== generation) return;
   const node = ctx.createBufferSource();
   node.buffer = buffer;
-  node.playbackRate.value = Math.min(2, Math.max(0.5, speed));
+  node.playbackRate.value = rate(speed);
   node.connect(ctx.destination);
   playing = node;
   node.onended = () => {

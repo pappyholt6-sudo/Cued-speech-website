@@ -9,7 +9,8 @@ import { useCuePlayer } from "./hooks/useCuePlayer";
 import { useSpeechRecognition } from "./hooks/useSpeechRecognition";
 import { type Cue, type HandshapeId, HANDSHAPE_BY_ID, makeCue, PHONEMES } from "./lib/cuedSpeech";
 import { analyzeText, type CuedWord } from "./lib/g2p";
-import { primeSpeaker, setSpeakerStatus, speakAloud, stopSpeaker } from "./lib/speak";
+import { armSyllables, primeSpeaker, releaseCue, setSpeakerStatus, speakAloud, speakSyllable, speakSyllableLine, stopSpeaker } from "./lib/speak";
+import { spokenSyllable } from "./lib/syllable";
 import { buildTimeline, cueHoldTime, cueIndexAt } from "./lib/timeline";
 
 const PHRASES = [
@@ -153,7 +154,6 @@ export default function App() {
   const currentCue = tl ? cueIndexAt(tl, time) : -1;
   const ended = !!tl && time >= tl.duration - 1;
   const activeTc = tl && currentCue >= 0 && !ended ? tl.cues[currentCue] : null;
-  const wordIdx = activeTc ? activeTc.wordIndex : -1;
 
   const step = useCallback(
     (dir: -1 | 1) => {
@@ -194,21 +194,35 @@ export default function App() {
   const demoHandshape = (id: HandshapeId) => demo([makeCue(HANDSHAPE_BY_ID[id].consonants[0], null)], `Handshape ${id}`);
   const demoVowel = (v: string) => demo([makeCue(null, v)], `/${PHONEMES[v].label}/ as in “${PHONEMES[v].example}”`);
 
-  // speak each word as it starts while Voice is on
-  const spokenRef = useRef<{ tl: unknown; w: number }>({ tl: null, w: -1 });
+  // Render each cue's syllable ahead of the hand, then say it when that cue is showing.
   useEffect(() => {
+    if (!settings.voice || !tl) return;
+    const items = tl.cues.map((tc) => spokenSyllable(tc.cue));
+    void armSyllables(items).catch(() => setNotice(VOICE_ERROR));
+  }, [settings.voice, tl]);
+
+  const spokenRef = useRef<{ tl: unknown; cue: number }>({ tl: null, cue: -1 });
+  const wasPlayingRef = useRef(false);
+  const wasVoiceRef = useRef(false);
+  useEffect(() => {
+    const started = playing && !wasPlayingRef.current;
+    const voiceStarted = settings.voice && !wasVoiceRef.current;
+    const voiceStopped = !settings.voice && wasVoiceRef.current;
+    wasPlayingRef.current = playing;
+    wasVoiceRef.current = settings.voice;
     if (!settings.voice || speech.listening) {
-      if (!settings.voice) stopSpeaker();
+      if (voiceStopped) stopSpeaker();
       return;
     }
-    if (!playing || !tl || wordIdx < 0) return;
+    if (!playing || !tl || currentCue < 0) {
+      if (!playing) releaseCue();
+      return;
+    }
     const s = spokenRef.current;
-    if (s.tl === tl && s.w === wordIdx) return;
-    spokenRef.current = { tl, w: wordIdx };
-    const word = tl.words[wordIdx];
-    if (!word || word.phonemes.length === 0) return;
-    void speakAloud(word.display, settings.speed).catch(() => setNotice(VOICE_ERROR));
-  }, [settings.voice, settings.speed, playing, tl, wordIdx, speech.listening]);
+    if (!started && !voiceStarted && s.tl === tl && s.cue === currentCue) return;
+    spokenRef.current = { tl, cue: currentCue };
+    speakSyllable(currentCue, settings.speed);
+  }, [settings.voice, settings.speed, playing, tl, currentCue, speech.listening]);
 
   useEffect(() => {
     setSpeakerStatus(setVoiceNote);
@@ -224,7 +238,12 @@ export default function App() {
     primeSpeaker();
     if (playingRef.current) return;
     const value = textRef.current.trim();
-    if (value) void speakAloud(value, settings.speed).catch(() => setNotice(VOICE_ERROR));
+    if (!value) return;
+    const items = analyzeText(value).flatMap((word) => word.cues).map(spokenSyllable);
+    const speak = items.some((item) => item.piper || item.plain)
+      ? speakSyllableLine(items, settings.speed)
+      : speakAloud(value, settings.speed);
+    void speak.catch(() => setNotice(VOICE_ERROR));
   };
 
   // space bar toggles playback

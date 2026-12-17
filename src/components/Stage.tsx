@@ -276,7 +276,7 @@ export function Stage(props: StageProps) {
         <Toggle
           icon={settings.voice ? Volume2 : VolumeX}
           label="Voice"
-          title="Speak with a natural voice, and each word as it is cued"
+          title="Speak with a natural voice, and each syllable as it is cued"
           on={settings.voice}
           onClick={() => {
             const enabled = !settings.voice;
